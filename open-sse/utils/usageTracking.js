@@ -242,13 +242,21 @@ export function extractUsage(chunk) {
   // Claude format (message_start event): carries input_tokens + cache_read +
   // cache_creation. message_delta later carries only the final output_tokens,
   // so callers must MERGE (mergeUsage), not overwrite, to keep cache counts.
+  // prompt_tokens_details mirrors buildUsage()'s OpenAI-forwarding shape so the
+  // finish-chunk re-emit (addBufferToUsage + filterUsageForFormat in stream.js)
+  // keeps cache accounting instead of dropping it (flat claude keys are not in
+  // the OpenAI filter allow-list).
   if (chunk.type === "message_start" && chunk.message?.usage && typeof chunk.message.usage === "object") {
     const u = chunk.message.usage;
     return normalizeUsage({
       prompt_tokens: u.input_tokens || 0,
       completion_tokens: u.output_tokens || 0,
       cache_read_input_tokens: u.cache_read_input_tokens,
-      cache_creation_input_tokens: u.cache_creation_input_tokens
+      cache_creation_input_tokens: u.cache_creation_input_tokens,
+      prompt_tokens_details: (u.cache_read_input_tokens || u.cache_creation_input_tokens) ? {
+        cached_tokens: u.cache_read_input_tokens || 0,
+        cache_creation_tokens: u.cache_creation_input_tokens || 0
+      } : undefined
     });
   }
 
@@ -258,7 +266,11 @@ export function extractUsage(chunk) {
       prompt_tokens: chunk.usage.input_tokens || 0,
       completion_tokens: chunk.usage.output_tokens || 0,
       cache_read_input_tokens: chunk.usage.cache_read_input_tokens,
-      cache_creation_input_tokens: chunk.usage.cache_creation_input_tokens
+      cache_creation_input_tokens: chunk.usage.cache_creation_input_tokens,
+      prompt_tokens_details: (chunk.usage.cache_read_input_tokens || chunk.usage.cache_creation_input_tokens) ? {
+        cached_tokens: chunk.usage.cache_read_input_tokens || 0,
+        cache_creation_tokens: chunk.usage.cache_creation_input_tokens || 0
+      } : undefined
     });
   }
 

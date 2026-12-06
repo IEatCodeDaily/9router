@@ -69,3 +69,28 @@ describe("claudeToOpenAIResponse message_stop fallback cache usage", () => {
     expect(details.cache_creation_tokens ?? 0).toBe(0);
   });
 });
+
+// The streaming writer re-accumulates usage via extractUsage/mergeUsage and
+// re-emits it (buffered + format-filtered) on the finish chunk, replacing the
+// translator's usage. extractUsage's claude branches must therefore carry the
+// nested prompt_tokens_details forwarding shape themselves.
+import { extractUsage, mergeUsage, addBufferToUsage, filterUsageForFormat } from "../../open-sse/utils/usageTracking.js";
+
+describe("extractUsage claude branches carry forwarding details", () => {
+  it("message_start extraction keeps nested details through merge/buffer/filter", () => {
+    let usage = extractUsage({ type: "message_start", message: { usage: { input_tokens: 4519, cache_read_input_tokens: 0, cache_creation_input_tokens: 4503, output_tokens: 1 } } });
+    usage = mergeUsage(usage, extractUsage({ type: "message_delta", usage: { output_tokens: 16 } }));
+    const forwarded = filterUsageForFormat(addBufferToUsage(usage), "openai");
+    expect(forwarded.prompt_tokens_details.cache_creation_tokens).toBe(4503);
+    expect(forwarded.prompt_tokens).toBe(4519 + 2000); // + display buffer
+    expect(forwarded.completion_tokens).toBe(16);
+  });
+
+  it("no cache events -> no fabricated details", () => {
+    const usage = extractUsage({ type: "message_start", message: { usage: { input_tokens: 100, output_tokens: 1 } } });
+    const forwarded = filterUsageForFormat(addBufferToUsage(usage), "openai");
+    const details = forwarded.prompt_tokens_details || {};
+    expect(details.cached_tokens ?? 0).toBe(0);
+    expect(details.cache_creation_tokens ?? 0).toBe(0);
+  });
+});
