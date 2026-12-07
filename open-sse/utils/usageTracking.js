@@ -35,6 +35,17 @@ export function addBufferToUsage(usage) {
 
   const result = { ...usage };
 
+  // Claude-format flat cache keys are not in filterUsageForFormat's OpenAI
+  // allow-list — mirror them into the nested forwarding shape here so the
+  // buffered output keeps cache accounting on every forwarding path.
+  if (result.prompt_tokens_details === undefined &&
+      (result.cache_read_input_tokens !== undefined || result.cache_creation_input_tokens !== undefined)) {
+    result.prompt_tokens_details = {
+      cached_tokens: result.cache_read_input_tokens || 0,
+      cache_creation_tokens: result.cache_creation_input_tokens || 0
+    };
+  }
+
   // Claude format
   if (result.input_tokens !== undefined) {
     result.input_tokens += BUFFER_TOKENS;
