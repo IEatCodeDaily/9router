@@ -3,6 +3,7 @@ import "open-sse/index.js";
 
 import { getProviderConnectionById, updateProviderConnection } from "@/lib/localDb";
 import { getUsageForProvider } from "open-sse/services/usage.js";
+import { DEVIN_LOCAL_CONNECTION_ID } from "open-sse/services/usage/devin-cli.js";
 import { isUnrecoverableRefreshError } from "open-sse/services/tokenRefresh.js";
 import { getExecutor } from "open-sse/executors/index.js";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
@@ -139,6 +140,11 @@ export async function GET(request, { params }) {
     const { connectionId } = await params;
     const force = new URL(request.url).searchParams.get("force") === "1";
 
+
+    // devin-cli is noAuth (no DB row): quota comes from the local Devin credentials.
+    if (connectionId === DEVIN_LOCAL_CONNECTION_ID) {
+      return Response.json(await getUsageForProvider({ provider: "devin-cli" }, null, { force }));
+    }
 
     // Get connection from database
     connection = await getProviderConnectionById(connectionId);

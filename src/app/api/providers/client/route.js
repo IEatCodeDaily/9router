@@ -3,6 +3,7 @@ import { getProviderConnections } from "@/lib/localDb";
 import { backfillCodexEmails } from "@/lib/oauth/providers";
 import { USAGE_APIKEY_PROVIDERS, USAGE_SUPPORTED_PROVIDERS } from "@/shared/constants/providers";
 import { isLeaseConnection } from "open-sse/services/minimaxCodeLease.js";
+import { DEVIN_LOCAL_CONNECTION_ID, hasDevinCredentials } from "open-sse/services/usage/devin-cli.js";
 
 const SAFE_FIELDS = [
   "id", "provider", "authType", "name", "email", "displayName",
@@ -87,6 +88,13 @@ export async function GET(request) {
     const pageSize = Math.min(parsePositiveInt(searchParams.get("pageSize"), DEFAULT_PAGE_SIZE), MAX_PAGE_SIZE);
 
     const allConnections = await getProviderConnections();
+    // devin-cli has no stored connection (noAuth); surface a virtual one so its quota shows.
+    if (hasDevinCredentials()) {
+      allConnections.push({
+        id: DEVIN_LOCAL_CONNECTION_ID, provider: "devin-cli", authType: "oauth",
+        name: "Devin CLI (local)", isActive: true, priority: Number.MAX_SAFE_INTEGER,
+      });
+    }
     const eligibleConnections = allConnections.filter(isUsageEligible);
     const providerOptions = Array.from(new Set(eligibleConnections.map((conn) => conn.provider))).sort();
 

@@ -3,7 +3,6 @@ export default {
   alias: "dv",
   aliases: ["devin"],
   uiAlias: "dv",
-  hidden: true,
   display: {
     name: "Devin CLI",
     icon: "smart_toy",
@@ -16,6 +15,7 @@ export default {
     },
   },
   category: "free",
+  features: { usage: true },
   authType: "none",
   noAuth: true,
   authModes: ["none"],
