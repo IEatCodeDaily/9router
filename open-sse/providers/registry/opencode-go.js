@@ -86,6 +86,10 @@ export default {
     { id: "gpt-6-luna", name: "GPT 6 Luna", targetFormat: "openai-responses", supportedFormats: ["openai-responses"] },
     { id: "muse-spark-1.2-contributor", name: "Muse Spark 1.2 Contributor", targetFormat: "openai-responses", supportedFormats: ["openai-responses"] },
     { id: "muse-spark-1.3-contributor", name: "Muse Spark 1.3 Contributor", targetFormat: "openai-responses", supportedFormats: ["openai-responses"] },
+    // Free-tier long-context model (4M ctx). The catalog advertises /responses,
+    // but /chat/completions serves it too (probed live, incl. image input and
+    // streaming tool calls), so keep ChatGPT-shaped clients on the lossless lane.
+    { id: "subq-savant-1.4-free", name: "SubQ Savant 1.4 Free", supportedFormats: ["openai"] },
     // Served by /inference/go/anthropic/v1/messages only: /chat/completions answers
     // "ModelProtocolUnsupported". Declaring targetFormat lets clients on the OpenAI
     // wire translate to Claude and land on the matched transport (chatCore guard).

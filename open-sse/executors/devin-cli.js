@@ -788,7 +788,9 @@ export class DevinCliExecutor extends BaseExecutor {
 
         // ── Send initialize ───────────────────────────────────────────────
         sendRpc("initialize", {
-          protocolVersion: "0.3",
+          // devin 3000.16+ validates initialize.protocolVersion as an ACP number
+          // and rejects the old string "0.3" with -32602 Invalid params.
+          protocolVersion: 1,
           clientInfo: { name: "9router", version: "1.0" },
           capabilities: {},
         });

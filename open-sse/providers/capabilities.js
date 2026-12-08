@@ -239,6 +239,9 @@ export const MODEL_CAPABILITIES = {
   "nemotron-3.5-lightning-free": { reasoning: true, thinkingFormat: "openai", contextWindow: 262144, maxOutput: 262144 },
   "hy4-flash-free":          { reasoning: true, thinkingFormat: "openai", contextWindow: 1048576, maxOutput: 65536 },
   "tidepool-alpha-free":     { reasoning: true, thinkingFormat: "openai", contextWindow: 1048576, maxOutput: 131072 },
+  // 4M-token long-context model; capabilities.temperature is false upstream, so
+  // 9router strips temperature and keeps reasoning_effort (low/high/max).
+  "subq-savant-1.4-free":    { vision: true, reasoning: true, thinkingFormat: "openai", contextWindow: 4194304, maxOutput: 4194304 },
 };
 
 const KIRO_GPT_5_6_CAPABILITIES = { vision: true, reasoning: true, search: true, thinkingFormat: "openai", contextWindow: 272000, maxOutput: 128000 };

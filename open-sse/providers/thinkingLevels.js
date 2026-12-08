@@ -83,6 +83,9 @@ const PATTERN_THINKING = [
   // *deepseek-v4.* glob below would advertise medium/xhigh, which the model does
   // not serve, so this entry MUST stay above it.
   { pattern: "*deepseek-v4.1-flash-free*", levels: ["low", "high", "max"] },
+  // SubQ Savant 1.4 (free) publishes low|high|max and cannot disable thinking, so
+  // the openai format default would offer none/minimal/xhigh it does not serve.
+  { pattern: "*subq-savant*", levels: ["low", "high", "max"] },
   { pattern: "*deepseek-v4.*", levels: ["none", "low", "medium", "high", "xhigh", "max"] },
   // codebuddy-cn per-model effort sets — the server's product-config payload
   // publishes `reasoning.supportedEfforts` per model. NOTE: the chat endpoint

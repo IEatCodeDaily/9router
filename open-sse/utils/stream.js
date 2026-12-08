@@ -4,7 +4,8 @@ import { PROVIDERS } from "../config/providers.js";
 import { liftReasoningAliases } from "../translator/concerns/reasoning.js";
 import { trackPendingRequest, appendRequestLog } from "@/lib/usageDb.js";
 import { extractUsage, mergeUsage, hasValidUsage, estimateUsage, logUsage, addBufferToUsage, filterUsageForFormat, COLORS } from "./usageTracking.js";
-import { parseSSELine, hasValuableContent, fixInvalidId, formatSSE, ensureStreamToolCallIds } from "./streamHelpers.js";
+import { parseSSELine, hasValuableContent, fixInvalidId, formatSSE, ensureStreamToolCallIds, buildStreamErrorBytes } from "./streamHelpers.js";
+import { HTTP_STATUS } from "../config/runtimeConfig.js";
 import { restoreToolNames } from "./opencodeFingerprint.js";
 import { getOpenAIResponsesEventName, isOpenAIResponsesTerminalEvent, formatIncompleteOpenAIResponsesStreamFailure } from "./responsesStreamHelpers.js";
 import { dbg, isDebugEnabled } from "./debugLog.js";
@@ -29,6 +30,9 @@ const STREAM_MODE = {
 // that saw finish_reason without usage must not hold the client's terminal event
 // forever when the upstream stalls with no usage trailer and no [DONE].
 const PENDING_COMPLETION_FLUSH_MS = 3000;
+
+// Providers whose stream can close with no output at all; see emitEmptyStreamError.
+const EMPTY_STREAM_STRICT = new Set(["opencode", "opencode-zen", "opencode-go"]);
 
 /**
  * Create unified SSE transform stream
@@ -86,6 +90,9 @@ export function createSSEStream(options = {}) {
   let totalContentLength = 0;
   let accumulatedContent = "";
   let accumulatedThinking = "";
+  let sawToolCall = false;
+  let sawUpstreamError = false;
+  let emptyErrorSent = false;
   let ttftAt = null;
   let sseLineCount = 0;
   let sseEmittedCount = 0;
@@ -132,6 +139,28 @@ export function createSSEStream(options = {}) {
         thinking: accumulatedThinking
       }, finalUsage, ttftAt);
     }
+  };
+
+  // A stream that closes with no content, no reasoning and no tool call is an
+  // upstream stall, not an answer. Close it with a real error frame so the client
+  // retries (or shows the failure) instead of hanging on an empty assistant turn.
+  // OpenAI-shaped clients only: the Responses path has its own failure event and
+  // Gemini-family clients reject the [DONE] sentinel buildStreamErrorBytes appends.
+  const emitEmptyStreamError = (controller) => {
+    if (emptyErrorSent || sawUpstreamError || sawToolCall) return;
+    if (totalContentLength > 0 || sourceFormat !== FORMATS.OPENAI) return;
+    // Only the lanes known to stall-then-close empty. Elsewhere an empty stream is
+    // a legitimate upstream answer (content filters), and erroring it would be wrong.
+    if (!EMPTY_STREAM_STRICT.has(provider)) return;
+    emptyErrorSent = true;
+    streamDoneSent = true; // buildStreamErrorBytes already appends [DONE]
+    const bytes = buildStreamErrorBytes(
+      HTTP_STATUS.BAD_GATEWAY,
+      `Upstream ${provider || targetFormat || "provider"} closed the stream with no content`,
+      FORMATS.OPENAI
+    );
+    reqLogger?.appendConvertedChunk?.(new TextDecoder().decode(bytes));
+    controller.enqueue(bytes);
   };
 
   // Emit the deferred response.completed now — at [DONE], or when the watchdog
@@ -262,6 +291,8 @@ export function createSSEStream(options = {}) {
               const delta = parsed.choices?.[0]?.delta;
               const content = delta?.content;
               const reasoning = delta?.reasoning_content;
+              if (delta?.tool_calls?.length) sawToolCall = true;
+              if (parsed.error) sawUpstreamError = true;
               if (content && typeof content === "string") {
                 totalContentLength += content.length;
                 accumulatedContent += content;
@@ -380,6 +411,8 @@ export function createSSEStream(options = {}) {
           totalContentLength += parsed.choices[0].delta.content.length;
           accumulatedContent += parsed.choices[0].delta.content;
         }
+        if (parsed.choices?.[0]?.delta?.tool_calls?.length) sawToolCall = true;
+        if (parsed.error) sawUpstreamError = true;
         // OpenAI format - reasoning
         if (parsed.choices?.[0]?.delta?.reasoning_content) {
           totalContentLength += parsed.choices[0].delta.reasoning_content.length;
@@ -500,6 +533,7 @@ export function createSSEStream(options = {}) {
           // Without it they can hang until timeout and trigger failover.
           // Gemini-family clients (Antigravity, Vertex, Gemini) reject this sentinel with 400 syntax errors.
           const isGeminiFamily = provider === "antigravity" || provider === "gemini" || provider === "vertex";
+          emitEmptyStreamError(controller);
           if (!streamDoneSent && !isGeminiFamily) {
             const doneOutput = "data: [DONE]\n\n";
             reqLogger?.appendConvertedChunk?.(doneOutput);
@@ -546,6 +580,7 @@ export function createSSEStream(options = {}) {
           }
         }
 
+        emitEmptyStreamError(controller);
         const flushed = translateResponse(targetFormat, sourceFormat, null, state);
 
         if (flushed?._openaiIntermediate) {

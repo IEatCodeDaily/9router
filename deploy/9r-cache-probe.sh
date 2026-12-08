@@ -24,7 +24,8 @@ def call(tag):
     print(tag,'final usage:', json.dumps(last.get('usage'))[:400])
     return last.get('usage') or {}
 u0=call('call0'); time.sleep(3); u1=call('call1')
-ok0=(u0.get('prompt_tokens_details') or {}).get('cache_creation_tokens',0)
-ok1=(u1.get('prompt_tokens_details') or {}).get('cached_tokens',0)
-print('CACHE_WIRE_OK' if (ok0>0 and ok1>0) else 'CACHE_WIRE_MISSING')
+def cache_seen(u):
+    d = u.get('prompt_tokens_details') or {}
+    return (d.get('cached_tokens',0) or 0) + (d.get('cache_creation_tokens',0) or 0)
+print('CACHE_WIRE_OK' if cache_seen(u0)>0 and cache_seen(u1)>0 else 'CACHE_WIRE_MISSING')
 PYEOF

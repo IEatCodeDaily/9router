@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { DefaultExecutor } from "./default.js";
 import { resolveSessionId } from "../utils/sessionManager.js";
 import { isMuseSparkModel, isOpencodeFreeTierModel } from "../providers/models/helpers.js";
+import { withEmptyStreamRetry } from "../utils/emptyStreamRetry.js";
 import {
   normalizeResponsesInput,
   clampResponsesCallId,
@@ -262,7 +263,13 @@ export class OpenCodeZenExecutor extends DefaultExecutor {
 
   async execute(args) {
     const credentials = this.prepareRequestCredentials(args);
-    return super.execute({ ...args, credentials });
+    const result = await super.execute({ ...args, credentials });
+    // Free lanes intermittently close the stream with zero output; one refetch
+    // turns that into a normal answer instead of an empty assistant turn.
+    const response = result?.response;
+    if (!args.stream || !response?.ok) return result;
+    if (!(response.headers.get("content-type") || "").includes("text/event-stream")) return result;
+    return withEmptyStreamRetry(result, () => super.execute({ ...args, credentials }));
   }
 
   buildHeaders(credentials, stream = true, url, model) {
